@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Live Talk">
+  <meta name="theme-color" content="#080a0f">
+  <meta name="color-scheme" content="dark">
+  <title>Live Talk</title>
+  <link rel="manifest" href="static/manifest.json">
+  <link rel="icon" type="image/png" href="static/apple-touch-icon.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="static/apple-touch-icon.png">
+  <link rel="stylesheet" href="static/app.css?v=37">
+  <link rel="stylesheet" href="static/watch.css?v=37">
+</head>
+<body>
+  <div id="app" class="app" data-state="idle">
+    <header class="topbar">
+      <div class="topbar-inner">
+      <div class="brand">
+        <span class="status-dot" id="wsDot"></span>
+        <span class="brand-title" id="stateLabel">Standby</span>
+        <span class="char-badge" id="activeCharBadge">Assistant</span>
+      </div>
+      <div class="telemetry">
+        <span class="pill" id="sttBadge" title="Speech engine">STT…</span>
+        <span class="pill pill-vision" id="visionBadge" hidden>Vision</span>
+        <span class="pill pill-latency" id="latencyBadge" hidden></span>
+      </div>
+      <button id="menuBtn" class="icon-btn" aria-label="Settings" title="Settings">⋯</button>
+      </div>
+    </header>
+
+    <div id="reconnectBanner" class="banner" hidden>
+      <span id="bannerText">Connection paused.</span>
+      <button id="reconnectBtn" class="banner-btn">Reconnect</button>
+    </div>
+
+    <div class="workspace">
+      <section class="deck">
+        <div class="orb-stage">
+          <div class="orb-wrap">
+            <div class="halo" id="halo"></div>
+            <button id="orb" class="orb" aria-label="Start or interrupt voice session">
+              <svg class="ring" viewBox="0 0 240 240" aria-hidden="true">
+                <circle class="track" cx="120" cy="120" r="104"></circle>
+                <circle class="prog" id="prog" cx="120" cy="120" r="104"></circle>
+              </svg>
+              <span class="orb-core">
+                <span class="orb-label" id="orbLabel">START</span>
+                <span class="orb-sub" id="orbSub">tap to talk</span>
+              </span>
+            </button>
+          </div>
+          <div class="meter" id="level" aria-hidden="true">
+            <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+            <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+          </div>
+          <div class="caption-box" id="hearing" aria-live="polite"></div>
+        </div>
+
+        <div class="vision-card" id="visionPreviewWrap" hidden>
+          <video id="visionVideo" autoplay playsinline muted></video>
+          <img id="visionPhoto" alt="Attached screenshot" hidden>
+          <div class="vision-meta">
+            <span id="visionModeLabel">Vision Active</span>
+            <div class="vision-actions">
+              <button id="flipCamBtn" class="mini-btn" hidden>Flip</button>
+              <button id="snapVisionBtn" class="mini-btn">Ask Now</button>
+              <button id="stopVisionBtn" class="mini-btn danger" aria-label="Turn off vision">Off</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="fav-row" id="favRow" aria-label="Switch character"></div>
+
+        <div class="controls-bar">
+          <button id="muteBtn" class="ctrl-btn" aria-label="Start microphone">Mic</button>
+          <button id="visionBtn" class="ctrl-btn" aria-label="Share screen or camera">Eyes</button>
+          <button id="bargeBtn" class="ctrl-btn" aria-label="Toggle voice barge-in">Barge</button>
+          <button id="stopBtn" class="ctrl-btn ctrl-stop" aria-label="Stop and interrupt">Stop</button>
+        </div>
+
+        <p class="kbd-hint">Esc twice stops · Space interrupts</p>
+      </section>
+
+      <section class="stream-col">
+        <div class="stream-tabs" role="tablist" aria-label="Workspace view">
+          <button id="modeChatBtn" class="mode-tab active" type="button" role="tab" aria-selected="true">Chat</button>
+          <button id="modeWatchBtn" class="mode-tab" type="button" role="tab" aria-selected="false">Watch<span id="watchBadgeDot" class="watch-dot" hidden></span></button>
+        </div>
+
+        <div class="tasks-strip" id="tasksStrip" hidden></div>
+
+        <div class="talk" id="talk" aria-live="polite">
+          <div class="empty" id="empty">
+            <p class="empty-title">Talk live. I listen, see, and update.</p>
+            <p class="empty-sub">Tap the ring or type below. I can search the web, check system status, recall local memory, and ask before saving notes or running coding tasks.</p>
+          </div>
+        </div>
+
+        <div id="watchPanel" class="watch-panel" hidden>
+          <div class="watch-subtabs" role="tablist" aria-label="Watch view">
+            <button class="watch-tab active" type="button" role="tab" aria-selected="true" data-tab="diff">Diff &amp; Live</button>
+            <button class="watch-tab" type="button" role="tab" aria-selected="false" data-tab="preview">Preview</button>
+            <button class="watch-tab" type="button" role="tab" aria-selected="false" data-tab="desktop">Desktop</button>
+          </div>
+
+          <div id="watchDiffPane" class="watch-pane">
+            <div class="watch-toolbar">
+              <select id="watchRepoSel" aria-label="Project repository"></select>
+              <span id="watchBranchPill" class="pill">—</span>
+              <button id="watchRefreshDiffBtn" class="mini-btn" type="button">Refresh</button>
+            </div>
+
+            <div id="watchActivityCard" class="watch-section is-empty">
+              <h3>Live Agent Stream</h3>
+              <div id="watchActivityList" class="activity-list"></div>
+            </div>
+
+            <div class="watch-section">
+              <h3>Changed Files <span id="watchDirtyCount" class="watch-count"></span></h3>
+              <div id="watchDirtyList" class="dirty-list"></div>
+            </div>
+
+            <div class="watch-section">
+              <h3>Live Diff</h3>
+              <pre id="watchDiffPre" class="diff-pre"></pre>
+            </div>
+
+            <details id="watchCommitsDetails" class="watch-commits">
+              <summary>Recent Commits</summary>
+              <div id="watchCommitsList" class="commits-list"></div>
+            </details>
+          </div>
+
+          <div id="watchPreviewPane" class="watch-pane watch-pane-fill" hidden>
+            <div id="watchPresetsRow" class="watch-presets" aria-label="Quick site previews"></div>
+
+            <form id="watchPreviewForm" class="watch-preview-bar" autocomplete="off">
+              <div class="watch-preview-url">
+                <input id="watchPreviewInput" type="text" placeholder="/today/" enterkeyhint="go" aria-label="Same-origin preview path">
+                <button id="watchPreviewGoBtn" type="submit" class="mini-btn">Go</button>
+              </div>
+              <div class="watch-preview-btns">
+                <button id="watchAutoReloadBtn" type="button" class="mini-btn active" title="Auto reload on file changes">Auto</button>
+                <button id="watchReloadPreviewBtn" type="button" class="mini-btn" aria-label="Reload preview">↻</button>
+                <a id="watchPreviewOpen" class="mini-btn" target="_blank" rel="noopener noreferrer" href="/today/">Open ↗</a>
+              </div>
+            </form>
+
+            <div id="watchPreviewErr" class="watch-err" hidden></div>
+
+            <div class="watch-iframe-wrap">
+              <iframe id="watchPreviewFrame" title="Live site preview" sandbox="allow-scripts allow-same-origin allow-forms allow-popups"></iframe>
+            </div>
+          </div>
+
+          <div id="watchDesktopPane" class="watch-pane watch-pane-fill" hidden>
+            <div class="desktop-bar">
+              <div class="desktop-group desktop-group-status">
+                <span id="desktopStatusPill" class="pill desktop-pill">Checking…</span>
+                <button id="desktopMicBtn" class="mini-btn desktop-mic-btn" type="button"><span class="desktop-mic-dot"></span><span id="desktopMicLabel">Talk</span></button>
+                <button id="desktopWakeBtn" class="mini-btn primary" type="button" hidden>Wake</button>
+                <select id="desktopMonitorSel" aria-label="Monitor" hidden></select>
+                <select id="desktopFpsSel" aria-label="Frame rate">
+                  <option value="1">1 fps</option>
+                  <option value="3" selected>3 fps</option>
+                  <option value="5">5 fps</option>
+                </select>
+                <button id="desktopLiveBtn" class="mini-btn" type="button">Pause</button>
+              </div>
+              <div class="desktop-group desktop-group-actions">
+                <button id="desktopVoiceEyesBtn" class="mini-btn" type="button" title="Attach Desktop screen frame when you talk or type">Voice Eyes</button>
+                <button id="desktopAskBtn" class="mini-btn gold" type="button">Ask AI</button>
+                <button id="desktopExpandBtn" class="mini-btn" type="button" aria-label="Expand Desktop screen">Expand</button>
+              </div>
+            </div>
+
+            <div class="desktop-stage">
+              <img id="desktopImg" alt="Desktop Windows live screen" hidden>
+              <div id="desktopEmpty" class="desktop-empty">
+                <p id="desktopEmptyText">Connecting to Desktop…</p>
+                <button id="desktopStartBtn" class="mini-btn gold" type="button">Start Stream</button>
+              </div>
+            </div>
+          </div>
+
+          <div id="watchReplyToast" class="watch-reply-toast" hidden>
+            <span id="watchReplyText" class="watch-reply-text"></span>
+            <button id="watchReplyOpenBtn" class="mini-btn" type="button">Chat</button>
+            <button id="watchReplyCloseBtn" class="mini-btn" type="button" aria-label="Dismiss reply">✕</button>
+          </div>
+        </div>
+
+        <form class="composer" id="composerForm" autocomplete="off">
+          <input id="photoInput" type="file" accept="image/*" hidden>
+          <button id="photoBtn" type="button" class="photo-btn" aria-label="Share iPhone screenshot or photo" title="Share screenshot or photo">Shot</button>
+          <input id="quickInput" type="text" placeholder="Ask or steer live…" enterkeyhint="send" aria-label="Type a message">
+          <button id="sendQuickBtn" type="submit" class="send-btn" aria-label="Send message">Send</button>
+        </form>
+      </section>
+    </div>
+
+    <div class="sheet" id="sheet" hidden role="dialog" aria-modal="true" aria-label="Settings">
+      <div class="sheet-inner">
+        <div class="sheet-grabber" aria-hidden="true"></div>
+        <div class="sheet-head">
+          <h2>Live Talk v2 Settings</h2>
+          <button id="closeSheetTop" class="icon-btn" aria-label="Close settings">✕</button>
+        </div>
+
+        <div class="sheet-body">
+          <h3>Character</h3>
+          <div class="cast-grid" id="castRow"></div>
+
+          <h3>Voice</h3>
+          <select id="voiceSel" aria-label="Voice"></select>
+
+          <label class="setting-row">
+            <span>Speed <em id="speedVal">1.00×</em></span>
+            <input id="speed" type="range" min="0.8" max="1.3" step="0.05" value="1.0">
+          </label>
+
+          <label class="setting-row">
+            <span>Silence pause <em id="pauseVal">850 ms</em></span>
+            <input id="pause" type="range" min="500" max="2000" step="50" value="850">
+          </label>
+
+          <label class="setting-row toggle">
+            <span>Voice barge-in (interrupt by speaking)</span>
+            <input id="bargeToggle" type="checkbox">
+          </label>
+
+          <label class="setting-row toggle">
+            <span>Live local captions (warm Rumble)</span>
+            <input id="captionsToggle" type="checkbox" checked>
+          </label>
+
+          <label class="setting-row toggle">
+            <span>Auto-attach vision frame</span>
+            <input id="autoVisionToggle" type="checkbox" checked>
+          </label>
+
+          <div class="diag-box" id="diagBox">Brain: deepseek-v4.1-flash · STT: checking…</div>
+        </div>
+
+        <div class="sheet-footer">
+          <div class="sheet-actions">
+            <button id="resetBtn" class="ctrl-btn danger" type="button">New conversation</button>
+            <button id="closeSheet" class="ctrl-btn primary" type="button">Done</button>
+          </div>
+          <p class="tiny">Runs locally on your 4 DGX Sparks · iPhone: tap Shot for screenshots or Camera for live video · Memory &amp; Spark jobs ask first; Desktop blocks wallets &amp; shells.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      try {
+        var p = location.pathname;
+        if (p && !p.endsWith('/') && !/\.[a-zA-Z0-9]+$/.test(p)) {
+          location.replace(p + '/' + location.search + location.hash);
+        }
+      } catch (e) {}
+    })();
+  </script>
+  <script src="static/media.js?v=37"></script>
+  <script src="static/watch.js?v=37"></script>
+  <script src="static/app.js?v=37"></script>
+</body>
+</html>
